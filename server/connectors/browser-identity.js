@@ -175,6 +175,23 @@ function optionsSansLangueForcee(options = {}) {
 }
 
 /**
+ * Les options d'un contexte à l'identité NATURELLE (1.0.5) : ni agent
+ * utilisateur imposé, ni langue forcée — ceux du navigateur lui-même, dans sa
+ * langue native (`ENV_LANGUE_NATIVE`, posée à son lancement). Pour une
+ * fenêtre visible, où l'agent d'origine est déjà celui d'un Chrome de bureau.
+ *
+ * Mesuré sur leroymerlin.fr le 27/11/2026 : le navigateur de la personne
+ * passe, la fenêtre du relevé est refusée par DataDome ; ses surcharges se
+ * voient — `navigator.languages` ne valait que « fr-FR » quand un navigateur
+ * français annonce « fr-FR,fr,en-US,en ». (`--enable-automation`, lui, n'est
+ * plus ajouté d'office par Playwright 1.62 : vérifié dans ses arguments par
+ * défaut, rien à retirer.)
+ */
+function optionsNaturelles(options = {}) {
+  return { ...options };
+}
+
+/**
  * Options de `chromium.launch()` pour un navigateur HEADLESS de connecteur.
  *
  * ─── Le drapeau qui décide si un pare-feu applicatif re-challenge (lot 34) ───
@@ -250,6 +267,7 @@ module.exports = {
   LOCALE,
   ENV_LANGUE_NATIVE,
   optionsSansLangueForcee,
+  optionsNaturelles,
   SIGNATURE_PDF,
   VERSION_DE_REPLI,
   agentPour,

@@ -315,6 +315,19 @@ const MOTS_DE_COMPTE = new Set(`
   connecte connectee connectes connectees deconnecte deconnectee tant comme actuellement maintenant
   souvenir souviens rester restez garder memoriser oublier encore deja inscrivez creez nouveau nouvelle
   google apple facebook microsoft via code envoyer recevoir lien
+  telecharger telechargez imprimer imprimez afficher masquer suivre suivez consulter consultez
+  livraison livre livree retrait magasin magasins postale facturation livrer expedition expediee
+  ajouter supprimer choisir selectionner valider annuler payer enregistrer continuer suivant suivante
+  precedent precedente tout tous toutes moins page pages annee annees mois jour semaine en cours termine
+  terminee statut etat total montant prix quantite article articles produit produits service services
+  ticket tickets caisse recu recus garantie document documents pdf question questions faq
+  carte cartes bancaire moyen moyens paiement paiements remboursement rembourse demande demandes
+  download print track tracking delivery shipping address billing edit add remove select next
+  previous all more less total amount status receipt receipts document documents item items
+  generer generez personnelles personnels personnelle meme tiers partenaire partenaires domicile relais point
+  gratuit gratuite offre offres propos conseils guides professionnels professionnel batiment inspiration
+  soutien reponses reponse trouvez trouver rechercher recherche reference numero effectue aucun aucune qui pour
+  moi pendant
   identifier identifiez identification identifiant identifiants inscription inscrire inscrivez creer creez enregistrer
   mot mots passe oublie oubliez oublies
   profil informations information infos donnees adresse adresses parametres reglages preferences securite
@@ -330,6 +343,38 @@ const MOTS_DE_COMPTE = new Set(`
   dashboard overview home help open close view manage edit hello hi welcome personal business company
   customer customers member members area dropdown logged signed as currently remember me keep stay new
 `.split(/\s+/).filter(Boolean));
+
+/**
+ * Le texte d'une zone SENSIBLE (1.0.6) — une carte cliquable, une zone
+ * d'adresse : gardé s'il n'a que des mots ordinaires d'interface (« Mes
+ * achats », « Télécharger ma facture », « Adresse postale de facturation »),
+ * « … » sinon. Une rue, une ville, un nom de produit n'en sont pas. Pure.
+ */
+function texteSensible(libelle) {
+  return motsDuCompte(libelle).length ? '…' : libelle;
+}
+
+/**
+ * Les mots qui désignent une zone d'ADRESSE (1.0.6), dans une classe, un
+ * identifiant, une étiquette ou un `data-testid` : tout ce qui s'y lit passe
+ * par `texteSensible`. Mesuré sur leroymerlin.fr le 27/11/2026 :
+ * `button[data-testid=invoice.address.card]`, l'adresse de facturation.
+ */
+const SIGNAUX_ADRESSE = new Set(`
+  address addresses adresse adresses addr street postal postcode zipcode shipping billing livraison facturation
+`.split(/\s+/).filter(Boolean));
+
+/** Des attributs mis bout à bout disent-ils une zone d'adresse ? Mot à mot. */
+function signeDAdresse(signes) {
+  return sansAccents(String(signes).slice(0, 4000))
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .some((m) => SIGNAUX_ADRESSE.has(m));
+}
+
+/** Les blocs qui, sous un lien ou un bouton, en font une CARTE et non un libellé (1.0.6). */
+const BLOCS_DE_CARTE = new Set(['p', 'div', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'table', 'address', 'section', 'article', 'header', 'footer', 'figure']);
 
 /** Un mot de la zone du compte est-il ordinaire ? « connectez-vous », « s'inscrire » le sont, morceau par morceau. */
 function motOrdinaire(mot) {
@@ -620,7 +665,10 @@ function nettoyerInstantane(brut, adresse, { mots: demandes = [], trouves = null
       })),
     })),
     liensUtiles: liste(r.liensUtiles, 60).map((l) => ({
-      texte: libelle(l?.texte, 60),
+      // 1.0.6 — le texte d'une carte cliquable ou d'une zone d'adresse : des mots d'interface, ou « … ».
+      texte: l?.carte === true || signeDAdresse(`${l?.balise ?? ''} ${l?.ligne ?? ''}`.slice(0, 400))
+        ? texteSensible(libelle(l?.texte, 60))
+        : libelle(l?.texte, 60),
       href: adr(l?.href),
       balise: texte(l?.balise, 120),
       ligne: texte(l?.ligne, 120),
@@ -748,7 +796,7 @@ function nettoyerHtml(html, { mots = [], base = undefined, trouves = null } = {}
     poids += morceau.length;
     sortie.push(morceau);
   };
-  /** Les éléments ouverts : { nom, parlant, muet, compte }. */
+  /** Les éléments ouverts : { nom, parlant, muet, compte, sensible }. */
   const pile = [];
   const dessus = () => pile[pile.length - 1];
   /** L'élément du dessus, ou l'un de ses trois ancêtres, dit-il la zone du compte ? */
@@ -777,7 +825,11 @@ function nettoyerHtml(html, { mots = [], base = undefined, trouves = null } = {}
     // Une étiquette de champ dit ce qu'on y tape, jamais qui est connecté (1.0.3).
     const etiquette = pile.some((e) => e.nom === 'label');
     // Un « @ » resté là est la moitié d'un courriel, coupé par une balise.
-    ecrire(haut && haut.parlant && t.length <= 60 && !t.includes('@') ? echapperTexte(sansLeNom(sans(t), !etiquette && dansLeCompte())) : '…');
+    if (!(haut && haut.parlant && t.length <= 60 && !t.includes('@'))) return void ecrire('…');
+    const garde = sansLeNom(sans(t), !etiquette && dansLeCompte());
+    // 1.0.6 — dans une carte cliquable ou une zone d'adresse, un texte qui
+    // n'est pas fait de mots d'interface ne passe pas (une rue, un produit).
+    ecrire(echapperTexte(haut.sensible ? texteSensible(garde) : garde));
   };
 
   const n = s.length;
@@ -846,10 +898,20 @@ function nettoyerHtml(html, { mots = [], base = undefined, trouves = null } = {}
     const parlant = !muet && (BALISES_PARLANTES.has(nom) || /^(button|link|menuitem|tab)$/i.test(attributs.get('role') || '') || !!(haut && haut.parlant));
     const compte = signaleLeCompte(attributs, nom);
     const zone = compte || dansLeCompte();
-    ecrire(`<${nom}${ecrireAttributs(nom, attributs, parlant, sans, base, zone ? (t) => sansLeNom(t, true) : null)}>`);
+    // 1.0.6 — une zone SENSIBLE : un bloc sous un lien ou un bouton (une carte
+    // cliquable, mesurée chez Leroy Merlin : l'adresse de facturation dans un
+    // bouton « Modifier l'adresse »), ou une zone d'adresse. Pour toute la
+    // descendance.
+    const sensible = !!(haut && haut.sensible)
+      || !!(haut && haut.parlant && BLOCS_DE_CARTE.has(nom))
+      || signeDAdresse(['class', 'id', 'aria-label', 'data-testid', 'name'].map((c) => attributs.get(c) || '').join(' '));
+    const ajuster = zone || sensible
+      ? (t) => { const g = zone ? sansLeNom(t, true) : t; return sensible ? texteSensible(g) : g; }
+      : null;
+    ecrire(`<${nom}${ecrireAttributs(nom, attributs, parlant, sans, base, ajuster)}>`);
     // Au-delà de cinq cents niveaux, la page n'est plus une page : la copie reste à plat.
     if (!BALISES_VIDES.has(nom) && pile.length < 500) {
-      pile.push({ nom, parlant, muet, compte });
+      pile.push({ nom, parlant, muet, compte, sensible });
     }
     i = fin;
   }
@@ -933,6 +995,8 @@ function ecoule(ms) {
 
 /** Le poids d'un fichier, lisible. Pure. */
 function poids(octets) {
+  // 1.0.6 — un corps non lu n'a pas « 0 o » : sa taille est inconnue.
+  if (octets == null || octets === '') return 'taille inconnue';
   const n = Number(octets) || 0;
   if (n < 1024) return `${n} o`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} Ko`;
@@ -952,7 +1016,10 @@ function ligneDeClic(d) {
   // Une étiquette PARLE : elle suit la règle des libellés (plus un chiffre).
   if (e.aria) attrs.push(`aria-label=${masquerLibelle(e.aria, 60)}`);
   if (attrs.length) sig += `[${attrs.join(' ')}]`;
-  const texte = masquerLibelle(e.texte, 60);
+  // 1.0.6 — le clic sur une carte cliquable ou dans une zone d'adresse : des mots d'interface, ou « … ».
+  const sensible = e.carte === true
+    || signeDAdresse([e.id, ...(Array.isArray(e.classes) ? e.classes.slice(0, 4) : []), e.testid, e.nom, e.aria, String(e.chemin || '').slice(0, 400)].join(' '));
+  const texte = sensible ? texteSensible(masquerLibelle(e.texte, 60)) : masquerLibelle(e.texte, 60);
   const href = e.href ? ` → ${adresseReleve(e.href)}` : '';
   const chemin = e.chemin ? ` (dans ${masquerTexte(e.chemin, 160)})` : '';
   return `<${sig}>${texte ? ` « ${texte} »` : ''}${href}${chemin}`;
@@ -991,6 +1058,7 @@ function squeletteDeLaPage() {
   const RETIRES = 'script, style, noscript, template, svg, img, picture, video, audio, canvas, link, meta, '
     + 'input[type=hidden], address, iframe, object, embed';
   const PARLANTS = 'a, button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], label, h1, h2, h3, h4, h5, h6, th, legend, summary, caption';
+  const BLOCS_CARTE = 'p, div, ul, ol, li, dl, dt, dd, table, address, section, article, header, footer, figure';
   const SORTIE = /d[ée]connexion|se d[ée]connecter|d[ée]connecter|log[\s-]?out|sign[\s-]?out|abmelden|cerrar sesi[oó]n|disconnect/i;
   const NOM_IDENTIFIANT = /login|user(name)?|identifiant|\bident\b|pseudo/i;
 
@@ -1130,6 +1198,8 @@ function squeletteDeLaPage() {
     liensUtiles: actifs
       .map((e) => ({
         texte: libelle(e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').slice(0, 60),
+        // 1.0.6 — des blocs sous le lien ou le bouton : une carte, dont le texte n'est pas un libellé.
+        carte: !!e.querySelector(BLOCS_CARTE),
         href: e.href && typeof e.href === 'string' ? absolue(e.href) : '',
         balise: signature(e),
         ligne: signature(e.closest('li, tr, article, [data-testid], [class*="order" i], [class*="invoice" i], [class*="card" i]')),
@@ -1194,6 +1264,7 @@ const SCRIPT_CLIC = `(() => {
         nom: masque(e.getAttribute('name')).slice(0, 60),
         aria: libelle(e.getAttribute('aria-label')).slice(0, 60),
         texte: parlant && !champ ? libelle(texteDe(e)).slice(0, 60) : '',
+        carte: parlant && !!e.querySelector('p, div, ul, ol, li, dl, table, address, section, article, figure'),
         href: e.href && typeof e.href === 'string' ? e.href.split('#')[0].split('?')[0] : '',
         chemin: chemin.reverse().join(' > '),
         cadre: window !== window.top,
@@ -1238,6 +1309,52 @@ function motsDe(etat) {
   return etat.motsTous;
 }
 
+// ---------------------------------------------------------------------------
+// Les pages d'un autre site (1.0.6)
+// ---------------------------------------------------------------------------
+//
+// Mesuré sur un relevé réel (leroymerlin.fr, 27/11/2026) : refusée en direct,
+// la personne est passée par une recherche Google, puis par un annuaire de
+// magasins, avant d'atteindre le site — et le relevé avait copié ces pages,
+// avec la ville de son magasin. Une page n'est copiée que si son domaine est
+// ADMIS : celui du site relevé, ou un domaine atteint DEPUIS une page admise
+// (la connexion d'une boutique Shopify, un portail de paiement). Un moteur de
+// recherche ne l'est jamais. Sur une page non admise, ni copie ni texte de clic.
+
+/** Les suffixes publics à deux niveaux les plus courants : le domaine en garde trois étiquettes. */
+const SUFFIXES_A_DEUX = new Set(['co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.au', 'co.jp', 'com.br', 'co.nz', 'com.mx', 'gouv.fr', 'asso.fr']);
+/** Les moteurs de recherche : jamais admis, même atteints depuis le site. */
+const MOTEURS_DE_RECHERCHE = /(^|\.)(google|bing|duckduckgo|qwant|ecosia|yahoo|startpage|yandex|baidu|brave|lilo)\.[a-z.]+$/i;
+
+/** Le domaine d'une adresse (`www.leroymerlin.fr` → `leroymerlin.fr`), ou '' pour une adresse illisible. Pure. */
+function domaineDe(url) {
+  let hote = '';
+  try {
+    hote = new URL(String(url ?? '').slice(0, 4000)).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+  if (!hote || /^[\d.]+$/.test(hote) || hote.includes(':')) return hote;
+  const etiquettes = hote.split('.');
+  const deux = etiquettes.slice(-2).join('.');
+  return etiquettes.slice(SUFFIXES_A_DEUX.has(deux) ? -3 : -2).join('.');
+}
+
+/**
+ * La page qu'un onglet vient d'afficher est-elle admise ? Admet au passage un
+ * domaine atteint depuis une page admise (la dernière page affichée, tous
+ * onglets confondus). Rend `true` si la page peut être relevée.
+ */
+function admettre(etat, url) {
+  const domaine = domaineDe(url);
+  if (!domaine) return false;
+  const admis = etat.domainesAdmis.has(domaine)
+    || (!MOTEURS_DE_RECHERCHE.test(domaine) && etat.domainesAdmis.has(etat.dernierDomaine));
+  if (admis) etat.domainesAdmis.add(domaine);
+  etat.dernierDomaine = admis ? domaine : '';
+  return admis;
+}
+
 /** Un relevé neuf, en mémoire. */
 function nouvelEtat({ userId, url, masquer = '', maintenant = Date.now() }) {
   let hote = '';
@@ -1279,6 +1396,10 @@ function nouvelEtat({ userId, url, masquer = '', maintenant = Date.now() }) {
     delaiCopieMs: DELAI_INSTANTANE_MS,
     // 1.0.3 — un mur anti-robot vu à la place d'une page (`noterMur`).
     mur: null,
+    // 1.0.6 — les domaines dont les pages se relèvent (`admettre`), et ceux qui ne l'ont pas été.
+    domainesAdmis: new Set([domaineDe(url)].filter(Boolean)),
+    dernierDomaine: domaineDe(url),
+    horsSite: new Set(),
     termine: false,
   };
 }
@@ -1438,7 +1559,19 @@ function suivrePage(etat, page) {
   }));
   page.on('framenavigated', sansLever((cadre) => {
     if (cadre !== page.mainFrame()) return;
-    noter(etat, 'page', `onglet ${onglet.numero} : ${adresseReleve(cadre.url())}`, { onglet: onglet.numero });
+    // 1.0.6 — une page d'un autre site, atteinte hors du site relevé (une
+    // recherche, un annuaire) : ni copie, ni adresse, ni texte de clic.
+    const adresse = cadre.url();
+    onglet.horsSite = /^https?:/i.test(adresse) && !admettre(etat, adresse);
+    if (onglet.horsSite) {
+      const domaine = domaineDe(adresse);
+      if (!etat.horsSite.has(domaine) && etat.horsSite.size < 20) {
+        etat.horsSite.add(domaine);
+        noter(etat, 'page', `onglet ${onglet.numero} : une page d'un autre site, atteinte hors du site relevé — non relevée`, { onglet: onglet.numero });
+      }
+      return;
+    }
+    noter(etat, 'page', `onglet ${onglet.numero} : ${adresseReleve(adresse)}`, { onglet: onglet.numero });
     planifierCopie(etat, page, onglet);
   }));
   page.on('load', sansLever(() => planifierCopie(etat, page, onglet)));
@@ -1486,7 +1619,7 @@ function planifierCopie(etat, page, onglet, raison = 'automatique') {
  * @returns {Promise<object|null>} la copie retenue, ou null
  */
 async function prendreCopie(etat, page, onglet, raison) {
-  if (onglet.ferme || onglet.document || etat.termine) return null;
+  if (onglet.ferme || onglet.document || onglet.horsSite || etat.termine) return null;
   if (etat.copies.length >= PAGES_MAX || etat.octetsCopies >= COPIES_MAX_OCTETS) {
     etat.tronque.pages = true;
     return null;
@@ -1606,7 +1739,8 @@ function noterMur(etat, present, onglet) {
 
 /** Une réponse : navigation du cadre principal, document, ou appel de la page. */
 async function surReponse(etat, page, onglet, reponse) {
-  if (etat.termine) return;
+  // 1.0.6 — un onglet sur une page d'un autre site, atteinte hors du site : ses appels ne sont pas relevés.
+  if (etat.termine || onglet.horsSite) return;
   let requete;
   let enTetes;
   let url;
@@ -1890,6 +2024,11 @@ function surConsole(etat, page, onglet, message) {
     return;
   }
   etat.clics++;
+  // 1.0.6 — un clic sur une page d'un autre site, atteinte hors du site : compté, rien d'autre.
+  if (onglet.horsSite) {
+    noter(etat, 'clic', `clic dans l'onglet ${onglet.numero}, sur une page d'un autre site : non relevé`, { onglet: onglet.numero });
+    return;
+  }
   // Un clic sur le lien du compte peut en dire le nom : il est retiré d'office, comme dans une copie.
   if (clicDuCompte(desc)) noterMotsDuSite(etat.motsDuSite, motsDuCompte(masquerLibelle(desc?.texte, 60)));
   const ligne = ligneDeClic(desc);
@@ -2517,6 +2656,11 @@ async function demarrer({ userId, adresse, masquer = '' }, dependances = {}) {
       // des connecteurs qui passent DataDome (Darty), pas un contexte
       // éphémère. Mesuré sur leroymerlin.fr le 27/11/2026 : refusé dès l'accueil.
       profilJetable: cheminDuProfilJetable(userId, { dossierRacine: dependances.dossierRacine || racine() }),
+      // 1.0.5 — l'identité naturelle du navigateur : sa langue native et son
+      // agent d'origine, sans surcharge. Mesuré le
+      // 27/11/2026 : le navigateur de la personne entrait sur leroymerlin.fr,
+      // la fenêtre du relevé était refusée par DataDome.
+      identiteNaturelle: true,
       avantNavigation: (context) => brancher(etat, context),
       onFin: async () => {
         // Toute sortie qui n'est pas « Terminer » oublie le relevé : rien n'est
@@ -2693,6 +2837,7 @@ module.exports = {
   motsARetirer,
   retirerMots,
   motsDuCompte,
+  texteSensible,
   partout,
   decoderEntites,
   adresseReleve,
@@ -2705,6 +2850,8 @@ module.exports = {
   nomDeFichier,
   estDocument,
   nettoyerInstantane,
+  domaineDe,
+  admettre,
   nettoyerHtml,
   htmlDeLaCopie,
   nomDeCopie,

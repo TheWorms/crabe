@@ -1302,6 +1302,11 @@ function createManager(overrides = {}) {
     // Lot 91 — le français natif du navigateur plutôt que la langue forcée
     // (`remoteLogin.langueNative`). Voir connectors/browser-identity.js.
     langueNative = false,
+    // 1.0.5 — l'identité NATURELLE du navigateur : sa langue native et son
+    // agent d'origine, sans surcharge (`identity.optionsNaturelles`).
+    // Pour le relevé d'un site, que DataDome refusait (leroymerlin.fr,
+    // 27/11/2026) quand le navigateur de la personne passait.
+    identiteNaturelle = false,
     // Lot 105 — les origines dont la session vit dans le `sessionStorage`
     // (`remoteLogin.stockageDeSession`, seul Alma) : leur stockage de session
     // est lu dans la fenêtre à la capture et ajouté à l'état enregistré.
@@ -1490,6 +1495,7 @@ function createManager(overrides = {}) {
       proposition: null,
       capture: capture !== false,
       langueNative: !!langueNative,
+      identiteNaturelle: !!identiteNaturelle,
       stockageDeSession: (Array.isArray(stockageDeSession) ? stockageDeSession : [])
         .map((o) => sessionState.origineHttps(o))
         .filter(Boolean),
@@ -1701,6 +1707,7 @@ function createManager(overrides = {}) {
         // Non nul → `defaultLauncher` bascule sur `launchPersistentContext`.
         profil: session.profil || null,
         langueNative: !!session.langueNative,
+        identiteNaturelle: !!session.identiteNaturelle,
         permises: session.adressesLocalesPermises || [],
         avantNavigation: session.avantNavigation || null,
       });
@@ -3615,8 +3622,10 @@ function fail(message, statusCode = 502) {
  *
  * @param {{display: number, screen: object, home: string, env?: object}} options
  */
-function browserLaunchOptions({ display, screen, home, env = process.env, langueNative = false }) {
+function browserLaunchOptions({ display, screen, home, env = process.env, langueNative = false, identiteNaturelle = false }) {
   const sandbox = /^(1|true|yes)$/i.test(String(env.CRABE_REMOTE_BROWSER_SANDBOX || '0'));
+  // 1.0.5 — l'identité naturelle parle aussi dans sa langue native.
+  if (identiteNaturelle) langueNative = true;
 
   return {
     headless: false,
@@ -3695,7 +3704,7 @@ function browserLaunchOptions({ display, screen, home, env = process.env, langue
  *
  * Il pèse quelques mégaoctets, contre quelques kilo-octets pour une session.
  */
-async function persistentLauncher({ display, url, screen, home, profil, langueNative = false, permises = [], avantNavigation = null }) {
+async function persistentLauncher({ display, url, screen, home, profil, langueNative = false, identiteNaturelle = false, permises = [], avantNavigation = null }) {
   const { chromium } = require('playwright');
 
   // 0700, et créé avant le lancement : Chromium ne crée pas l'arborescence.
@@ -3709,14 +3718,18 @@ async function persistentLauncher({ display, url, screen, home, profil, langueNa
   // refuse d'afficher son formulaire. Un drapeau vital détenu par un seul
   // lanceur est un drapeau que les autres n'ont pas : il est remonté dans les
   // options communes au lot 22, et tout ce qui s'ouvre ici le porte.
-  const options = browserLaunchOptions({ display, screen, home, langueNative });
+  const options = browserLaunchOptions({ display, screen, home, langueNative, identiteNaturelle });
   const context = await chromium.launchPersistentContext(profil, {
     ...options,
     // Lot 91 : sans langue forcée quand le service le déclare — la langue
-    // vient alors de l'environnement (voir browserLaunchOptions).
-    ...(langueNative
-      ? identity.optionsSansLangueForcee({ viewport: null })
-      : identity.optionsContexte({ viewport: null })),
+    // vient alors de l'environnement (voir browserLaunchOptions). 1.0.5 :
+    // l'identité naturelle n'impose rien, ni langue ni agent (une fenêtre
+    // VISIBLE : son agent d'origine est celui d'un Chrome de bureau).
+    ...(identiteNaturelle
+      ? identity.optionsNaturelles({ viewport: null })
+      : langueNative
+        ? identity.optionsSansLangueForcee({ viewport: null })
+        : identity.optionsContexte({ viewport: null })),
   });
   // 0.2.22 : un échec entre le lancement et la remise de la page (cloison,
   // onglet) laissait ce Chromium sans personne pour le fermer — la session
@@ -3781,13 +3794,13 @@ function journalDeCloison(texte) {
   require('./applog').warn('remote-browser', texte);
 }
 
-async function defaultLauncher({ display, url, screen, home, profil, langueNative = false, permises = [], avantNavigation = null }) {
+async function defaultLauncher({ display, url, screen, home, profil, langueNative = false, identiteNaturelle = false, permises = [], avantNavigation = null }) {
   // Un connecteur qui déclare `remoteLogin.persistent` passe par le profil
   // persistant : sa session ne survivrait pas autrement.
-  if (profil) return persistentLauncher({ display, url, screen, home, profil, langueNative, permises, avantNavigation });
+  if (profil) return persistentLauncher({ display, url, screen, home, profil, langueNative, identiteNaturelle, permises, avantNavigation });
 
   const { chromium } = require('playwright');
-  const browser = await chromium.launch(browserLaunchOptions({ display, screen, home, langueNative }));
+  const browser = await chromium.launch(browserLaunchOptions({ display, screen, home, langueNative, identiteNaturelle }));
 
   // Même identité que les connecteurs, et pour la même raison : le navigateur
   // distant sert à ouvrir une session sur le portail que le connecteur ira
@@ -3801,9 +3814,11 @@ async function defaultLauncher({ display, url, screen, home, profil, langueNativ
   let page;
   try {
     context = await browser.newContext(
-      langueNative
-        ? identity.optionsSansLangueForcee({ viewport: null }) // lot 91
-        : identity.optionsContexte({ viewport: null }) // la fenêtre fait la loi
+      !identiteNaturelle && !langueNative
+        ? identity.optionsContexte({ viewport: null }) // la fenêtre fait la loi
+        : identiteNaturelle
+          ? identity.optionsNaturelles({ viewport: null }) // 1.0.5 : ni agent ni langue imposés
+          : identity.optionsSansLangueForcee({ viewport: null }) // lot 91
     );
     // Avant la première navigation : la fenêtre n'ouvre jamais rien hors cloison.
     await cloison.cloisonner(context, { journal: journalDeCloison, permises });

@@ -18,13 +18,13 @@ où en est chacun, en cinq groupes :
 Un site peut changer ses pages du jour au lendemain : un connecteur
 fonctionnel peut cesser de l'être, et crabe le dit alors sur sa fiche.
 
-État au 12 novembre 2026, version 1.0.3. Il vous manque un service ? Dans crabe,
+État au 28 novembre 2026, version 1.0.9. Il vous manque un service ? Dans crabe,
 Administration › Applications › « Proposer un service » : vous relevez le site
 en quelques minutes, guidé pas à pas, et crabe envoie la demande pour vous. Sans crabe sous la
 main, ouvrez une *issue* en indiquant le site et le
 type de document voulu (facture, reçu, attestation…).
 
-## Fonctionnels (54)
+## Fonctionnels (56)
 
 | | Service | Ce qu'il récupère |
 |---|---|---|
@@ -65,6 +65,7 @@ type de document voulu (facture, reçu, attestation…).
 | <img src="icones/ile-aux-epices.png" width="24" height="24" alt=""> | L'Île aux Épices | Les factures de vos achats d'épices. |
 | <img src="icones/ldlc.png" width="24" height="24" alt=""> | LDLC | Les factures de vos achats LDLC. |
 | <img src="icones/le-petit-vapoteur.png" width="24" height="24" alt=""> | Le Petit Vapoteur | Les factures de vos achats Le Petit Vapoteur. |
+| <img src="icones/leroymerlin.png" width="24" height="24" alt=""> | Leroy Merlin | Les factures de vos tickets de caisse Leroy Merlin, en générant celles qui manquent. |
 | <img src="icones/thesdelapagode.png" width="24" height="24" alt=""> | Les Thés de la Pagode | Les factures de vos commandes Les Thés de la Pagode. |
 | <img src="icones/materiel-net.png" width="24" height="24" alt=""> | Materiel.net | Les factures de vos commandes de matériel informatique. |
 | <img src="icones/mistral.png" width="24" height="24" alt=""> | Mistral | Vos factures d'abonnement et d'usage Mistral. |
@@ -77,18 +78,18 @@ type de document voulu (facture, reçu, attestation…).
 | <img src="icones/propolia.png" width="24" height="24" alt=""> | Propolia | Les factures de vos achats de produits de la ruche. |
 | <img src="icones/proxmox.png" width="24" height="24" alt=""> | Proxmox | Les factures de vos abonnements de support Proxmox. |
 | <img src="icones/sncf-connect.png" width="24" height="24" alt=""> | SNCF Connect | Les justificatifs de voyage de vos trajets passés sur SNCF Connect. |
+| <img src="icones/sofidial.png" width="24" height="24" alt=""> | Sofidial | Les factures de vos commandes de personnalisation textile Sofidial. |
 | <img src="icones/soundcloud.png" width="24" height="24" alt=""> | SoundCloud | Vos factures d'abonnement SoundCloud. |
 | <img src="icones/soyoustart.png" width="24" height="24" alt=""> | SoYouStart | Vos factures de serveur SoYouStart. |
 | <img src="icones/spotify.png" width="24" height="24" alt=""> | Spotify | Vos factures d'abonnement Spotify. |
 | <img src="icones/uber.png" width="24" height="24" alt=""> | Uber | Les reçus de vos trajets Uber (Uber Eats et Location à l'étude). |
 | <img src="icones/vistaprint.png" width="24" height="24" alt=""> | VistaPrint | Les factures de vos commandes d'impression VistaPrint. |
 
-## En cours (3)
+## En cours (2)
 
 | | Service | Ce qu'il récupérera |
 |---|---|---|
 | <img src="icones/recraft.png" width="24" height="24" alt=""> | Recraft | Vos factures d'abonnement Recraft. |
-| <img src="icones/sofidial.png" width="24" height="24" alt=""> | Sofidial | Les factures de vos commandes de personnalisation textile Sofidial. |
 | <img src="icones/totalenergies.png" width="24" height="24" alt=""> | TotalEnergies | Vos factures d'électricité et de gaz TotalEnergies. |
 
 ## En attente (2)

@@ -31,6 +31,7 @@ const identity = require('../../browser-identity');
 const scraping = require('../../scraping');
 const pageDocs = require('../../documents-de-page');
 const factureStripe = require('../../facture-stripe');
+const obstructions = require('../../obstructions');
 
 const ID = 'recraft';
 const NOM = 'Recraft';
@@ -198,6 +199,15 @@ async function ouvrirLePortail(page, context, log) {
     throw new Error(`Connexion à ${NOM} valide, mais le bouton « Gérer » des informations de facturation n'a pas été trouvé sur la page `
       + 'de votre abonnement. Ce service vient d\'être ajouté à crabe : signalez-le, le connecteur doit être adapté.');
   }
+
+  // 1.0.4 — un bandeau de consentement aux cookies (`aside.dg-consent-banner`,
+  // mesuré en production le 27/11/2026, récupérations n° 1088 et 1090) se pose
+  // sur la page et INTERCEPTE le clic : 90 essais en 45 s, puis l'échec « le
+  // site n'a pas présenté l'écran attendu ». Fermé s'il recouvre le bouton,
+  // juste avant le clic — repéré par un attribut posé sur lui, pour que le
+  // contrôle de recouvrement porte sur CE bouton et aucun autre.
+  await bouton.evaluate((el) => el.setAttribute('data-crabe-cible', '')).catch(() => {});
+  await obstructions.fermerSiObstacle(page, { cible: '[data-crabe-cible]', log, prefixe: ID });
 
   const nouvelOnglet = context.waitForEvent('page', { timeout: DELAI_PORTAIL_MS }).catch(() => null);
   await bouton.click();

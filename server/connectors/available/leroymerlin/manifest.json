@@ -1,0 +1,59 @@
+{
+  "id": "leroymerlin",
+  "name": "Leroy Merlin",
+  "category": "shopping",
+  "color": "#78be20",
+  "letters": "LM",
+  "site": "www.leroymerlin.fr",
+  "implementation": "scraping",
+  "initialStatus": "pending",
+  "description": "Récupère automatiquement les factures de vos tickets de caisse Leroy Merlin, en générant celles qui manquent.",
+  "caveat": "Une facture est générée à votre nom pour chaque ticket qui n'en a pas. Les commandes en ligne ne sont pas encore lues.",
+  "technicalNote": "1.0.9 (28/11/2026) : exercé sur un compte réel — sa première récupération réussie a lu quatre tickets sur six années et rangé quatre factures, dont trois générées au nom du titulaire ; classé fonctionnel. 1.0.7 (27/11/2026) — connecteur neuf, écrit sur le relevé « Proposer un service » du 27/11/2026, fait sur un compte réel (dix-sept pages, une facture générée puis téléchargée). Le site est derrière DataDome : la fenêtre a été refusée en direct, puis admise en arrivant par une recherche. D'où le modèle de Darty : un profil de navigateur persistant, rouvert par la récupération dans un navigateur visible (profil-marchand.surLeProfil). Liste : /espace-client/mes-achats/historique.html, que la page demande à …/api/purchase-receipts?yearOffset=&page= (groups[].receipts[] : id, date…) ; crabe écoute cet appel, puis demande chaque année (les filtres receipt.filter.year.N) et chaque page avec les mêmes en-têtes, depuis la page. Détail : /espace-client/mes-achats/historique/<id>, décrit par …/customer-after-sales-backend/me/receipts/<id> (invoicesCount, invoiceable). Choix retenu : un ticket facturable sans facture voit sa facture GÉNÉRÉE à son nom — « Générer une facture » (receipt.detail.invoice.generate), « Moi-même », « Suivant » (invoice.recipient.next), « Générer la facture » (invoice.individual.generate, POST …/api/invoice, success) —, avec l'adresse de facturation que le compte porte ; rien d'autre n'est cliqué ni soumis. Téléchargement : « Télécharger ma facture » (receipt.detail.invoice.download), le PDF rendu par un appel de la page (…/me/receipts/<id>/invoices) que clic-document relève, domaine leroymerlin.fr seul. Ancre : leroymerlin-<identifiant du ticket> ; un ticket déjà déposé n'est pas rouvert. Le mur ou un renvoi vers la connexion en cours de route arrêtent la récupération en le disant, ce qui est pris est gardé. Les commandes en ligne (« Commandes et retours ») ne sont pas lues. 1.0.8 (28/11/2026), mesuré sur la première récupération réelle : la page rend l'année en cours avec elle-même et ne demande sa liste qu'au choix d'une année (filtres receipt.filter.year.N, six années) — crabe choisit l'année précédente (receipt.filter.year.1, puis .0) en écoutant cet appel, puis lit toutes les années.",
+  "remoteLogin": {
+    "url": "https://www.leroymerlin.fr/espace-client/accueil",
+    "marker": "",
+    "verifyUrl": "https://www.leroymerlin.fr/espace-client/mes-achats/historique.html",
+    "persistent": true,
+    "hint": "Si Leroy Merlin affiche « Vous avez été bloqué(e) », cherchez « Leroy Merlin » sur Google dans cette fenêtre et entrez sur le site par le résultat. Fermez le bandeau de cookies, connectez-vous, puis ouvrez « Mes achats » › « Tickets de caisse » : quand la liste s'affiche, enregistrez la connexion.",
+    "verifyUrlTient": true,
+    "preuveSurFenetre": true,
+    "marqueursFenetre": [
+      {
+        "selecteur": "[data-testid=\"nav.item.receipts\"]"
+      },
+      {
+        "selecteur": "[data-testid=\"receipt.list.item.link\"]"
+      }
+    ]
+  },
+  "fields": [
+    {
+      "key": "session",
+      "label": "Connexion à Leroy Merlin",
+      "type": "session",
+      "required": false,
+      "accept": "application/json,.json",
+      "help": "Le bouton « Se connecter à Leroy Merlin » ouvre une fenêtre de navigateur dans crabe. Si le site affiche « Vous avez été bloqué(e) », cherchez « Leroy Merlin » sur Google dans la fenêtre et entrez par le résultat ; fermez le bandeau de cookies et connectez-vous. La connexion est conservée dans un profil de navigateur sur le serveur et n'est jamais réaffichée."
+    },
+    {
+      "key": "historique",
+      "label": "Historique à récupérer",
+      "type": "history",
+      "default": "depuis",
+      "help": "Les tickets de caisse de chaque année sont relus à chaque récupération ; les factures déjà déposées ne sont pas reprises."
+    }
+  ],
+  "permissions": [
+    {
+      "key": "factures",
+      "scope": "read-write",
+      "description": "Parcourt vos tickets de caisse Leroy Merlin, GÉNÈRE à votre nom la facture de ceux qui n'en ont pas encore (avec l'adresse de facturation de votre compte), puis dépose les factures sur vos destinations de stockage. Si le site refuse un passage en cours de route, la récupération s'arrête en le disant et reprend au passage suivant."
+    },
+    {
+      "key": "identifiants",
+      "scope": "read",
+      "description": "Votre connexion Leroy Merlin, conservée dans un profil de navigateur protégé sur le serveur, utilisée pour lire vos tickets et générer leurs factures — jamais réaffichée, jamais journalisée."
+    }
+  ]
+}

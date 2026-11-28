@@ -6,6 +6,74 @@ Pour mettre à jour votre crabe : [docs/MISE-A-JOUR.md](docs/MISE-A-JOUR.md) (En
 
 ---
 
+## 1.0.9 — Leroy Merlin est fonctionnel (28/11/2026)
+
+### Connecteurs
+- **Leroy Merlin passe « fonctionnel »** : sa première récupération réelle a lu les tickets de caisse de six années et rangé leurs factures — dont celles qu'elle a générées au nom du titulaire du compte, comme prévu.
+
+### Pour les mainteneurs
+- `scripts/lot97-page-connecteurs.js` : Leroy Merlin passe des « en cours » aux « fonctionnels » ; le classement est daté du 28/11/2026. Pas de migration.
+
+---
+
+## 1.0.8 — Leroy Merlin lit vos tickets de toutes les années (28/11/2026)
+
+### Connecteurs
+- **Leroy Merlin** : la première récupération réelle s'arrêtait sur « la page ne ressemble pas à celle qu'il attend ». Le site affiche l'année en cours avec la page, sans demander la liste de vos tickets : il ne la demande que lorsqu'on choisit une année. crabe choisit donc une année — l'année précédente —, comme vous le feriez, puis lit toutes les années proposées. Une année en cours sans achat (« Pas d'achat effectué au cours de cette année ») n'arrête plus rien.
+- Si choisir une année ne fait rien demander, la récupération s'arrête en le disant au lieu de rester sur la page.
+
+### Pour les mainteneurs
+- `server/connectors/available/leroymerlin/connector.js` : `provoquerLaListe` clique le filtre `receipt.filter.year.1` (puis `receipt.filter.year.0`) en écoutant l'appel `…/api/purchase-receipts` que la page fait alors, au lieu d'attendre cet appel au rechargement ; le faux site de `test/bilan-1007.test.js` rend l'année en cours avec la page, comme le vrai. Pas de migration.
+
+---
+
+## 1.0.7 — Leroy Merlin (28/11/2026)
+
+### Connecteurs
+- **Leroy Merlin entre « en cours »** : les factures de vos tickets de caisse. Chez Leroy Merlin, un ticket n'a pas de facture tant qu'on ne l'a pas générée : crabe la **génère à votre nom**, avec l'adresse de facturation de votre compte, pour chaque ticket qui le permet et qui n'en a pas encore, puis la télécharge — les trois gestes que vous feriez (« Générer une facture », « Moi-même », « Générer la facture »). Un ticket que le site ne permet pas de facturer est compté, et laissé tel quel. Toutes les années que le site propose sont lues ; un ticket déjà déposé n'est pas rouvert.
+- Le site est protégé par une vérification anti-robot (DataDome). Comme pour Darty, la connexion est gardée dans un profil de navigateur sur le serveur. Si le site affiche « Vous avez été bloqué(e) » dans la fenêtre de connexion, cherchez « Leroy Merlin » sur Google dans cette fenêtre et entrez sur le site par le résultat. Si la vérification revient pendant une récupération, elle s'arrête en le disant : ce qui est pris est gardé, la suite vient au passage suivant.
+- Les commandes en ligne (« Commandes et retours ») ne sont pas encore lues. Écrit sur un relevé « Proposer un service » : la première récupération réelle reste à faire.
+
+### Pour les mainteneurs
+- `server/connectors/available/leroymerlin/` : la liste se lit par l'appel que la page fait elle-même (`…/api/purchase-receipts`), écouté puis rejoué pour chaque année et chaque page avec ses en-têtes ; le détail par `…/customer-after-sales-backend/me/receipts/<id>` ; la génération et le téléchargement par les repères relevés (`receipt.detail.invoice.generate`, `invoice.recipient.next`, `invoice.individual.generate`, `receipt.detail.invoice.download`, `clic-document`). Pas de migration.
+
+---
+
+## 1.0.6 — le relevé ne garde plus une adresse dans une carte, ni les pages traversées pour arriver au site (28/11/2026)
+
+### Proposer un service
+- **Une adresse affichée dans une carte cliquable n'entre plus dans l'archive.** Mesuré sur un relevé réel : un site affichait l'adresse de facturation dans un bouton-carte « Modifier l'adresse ». Le texte d'un bouton étant gardé — il dit d'habitude ce que fait le bouton —, l'adresse l'était aussi : dans la copie de la page, dans ses liens utiles, et dans la ligne du clic. Désormais, sous un lien ou un bouton, un texte placé dans un bloc (une carte) n'est gardé que s'il est fait de mots ordinaires d'interface — « Mes achats », « Télécharger ma facture », « Adresse postale de facturation » ; une rue, une ville, le nom d'un produit acheté deviennent « … ». Une zone d'adresse (livraison, facturation) suit la même règle, où qu'elle soit dans la page.
+- **Les pages traversées pour arriver au site ne sont plus relevées.** Refusée en direct par sa vérification anti-robot, la personne était passée par une recherche Google puis un annuaire de magasins : leurs pages étaient copiées, avec la ville de son magasin. Une page n'est désormais copiée que si elle est du site relevé, ou d'un site atteint depuis lui (la connexion d'une boutique hébergée ailleurs, un portail de paiement) — jamais d'un moteur de recherche. Sur une page qui ne l'est pas, ni copie, ni adresse, ni texte de clic : le parcours dit seulement qu'une page d'un autre site a été traversée.
+- Un document dont le contenu n'a pas pu être lu dit « taille inconnue », et plus « 0 o ».
+
+### Pour les mainteneurs
+- `server/releve-site.js` : `texteSensible` (le vocabulaire du compte, élargi aux mots d'interface), `SIGNAUX_ADRESSE`, `BLOCS_DE_CARTE`, la zone `sensible` dans `nettoyerHtml`, le drapeau `carte` des liens utiles et des clics (posé dans la page), `domaineDe` et `admettre` (les domaines admis, les moteurs de recherche jamais). Pas de migration.
+
+---
+
+## 1.0.5 — Sofidial est fonctionnel ; le relevé ouvre une fenêtre à l'identité naturelle (28/11/2026)
+
+### Connecteurs
+- **Sofidial passe « fonctionnel »** : sa première récupération réelle a lu les commandes et rangé leur facture, bien datée. La page des connecteurs suit : 55 fonctionnels, 2 en cours, classement du 27 novembre 2026.
+
+### Proposer un service
+- **La fenêtre du relevé garde l'identité de son navigateur.** Jusqu'ici, elle lui imposait sa langue et son agent utilisateur, comme pour une connexion : la liste des langues ne disait que « fr-FR », quand un navigateur français annonce « fr-FR, fr, en-US, en ». Certains sites protégés (DataDome) refusent un navigateur qui se présente ainsi. Le relevé ouvre désormais le navigateur dans sa langue native, avec son agent d'origine. Mesuré sur Leroy Merlin : un navigateur ordinaire y entre, la fenêtre de crabe était refusée. Ce changement ne garantit pas qu'elle passe : la vérification juge aussi d'autres traits du navigateur. Les fenêtres de connexion des services ne changent pas.
+
+### Pour les mainteneurs
+- `server/remote-browser.js` : l'option `identiteNaturelle` de `start()` (langue native, contexte sans surcharge : `identity.optionsNaturelles`) ; le relevé la demande. Pas de migration.
+
+---
+
+## 1.0.4 — Recraft : un bandeau de cookies ne bloque plus la récupération (28/11/2026)
+
+### Connecteurs
+- **Recraft récupère de nouveau ses factures.** Le site a ajouté un bandeau de consentement aux cookies, posé par-dessus la page de votre abonnement : il recouvrait le bouton « Gérer » des informations de facturation, et le clic de crabe n'y arrivait jamais. La récupération attendait 45 secondes, puis disait « le site n'a pas présenté l'écran attendu ». Le bandeau est désormais fermé, s'il recouvre le bouton, juste avant le clic.
+
+### Pour les mainteneurs
+- `server/connectors/available/recraft/connector.js` : `obstructions.fermerSiObstacle`, le contrôle de recouvrement portant sur le bouton lui-même (repéré par un attribut posé avant le contrôle). Mesuré en production le 27/11/2026 : `aside.dg-consent-banner` interceptait le clic, 90 essais en 45 secondes. Pas de migration.
+
+---
+
 ## 1.0.3 — Sofidial, et un relevé qui dit le mur anti-robot (27/11/2026)
 
 ### Connecteurs
