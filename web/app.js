@@ -8108,6 +8108,17 @@ function fenetreDistanteActive(event) {
 function relayerPave(event, appui) {
   if (!fenetreDistanteActive(event)) return;
 
+  // 1.0.13 : le geste de coller ne part pas à la fenêtre visible (il collerait le
+  // presse-papiers du SERVEUR, vide) : le presse-papiers du poste est frappé
+  // dans le champ du site (`collerDansLaFenetre`). Appui et relâchement sont
+  // avalés tous les deux.
+  if (estGesteColler(event)) {
+    event.preventDefault?.();
+    event.stopImmediatePropagation?.();
+    if (appui) collerDansLaFenetre();
+    return;
+  }
+
   // Une COMBINAISON n'est jamais détournée : Ctrl+A, Ctrl+C, Ctrl+X — et leurs
   // équivalents au pavé — doivent partir avec leur modificateur. Or `sendKey`
   // n'envoie qu'un keysym nu : renvoyer « 4 » à la place de « Ctrl+4 » perdrait
@@ -8163,10 +8174,17 @@ async function deposerPressePapiersDistant(texte) {
  * que le champ « Coller un texte » est visible en permanence : lui fonctionne
  * partout, parce qu'il vit dans une page de crabe.
  *
- * 0.2.10 : quand crabe est servi en HTTPS (contexte sécurisé), le navigateur
- * le laisse lire le presse-papiers du poste. Dès que la souris entre dans la
- * fenêtre, ce qui a été copié sur le poste est déposé dans celle du site :
- * clic droit › Coller et Ctrl+V y collent directement.
+ * 1.0.11 : la lecture automatique du presse-papiers du poste (0.2.10, en HTTPS,
+ * à l'entrée de la souris et à la prise de focus) est retirée. Rapport du compte observé
+ * du 09/12/2026, depuis que crabe est servi en HTTPS : « ça m'affiche coller
+ * mais il est vide », et « il faut de temps en temps cliquer deux fois ».
+ * Firefox ne laisse pas lire le presse-papiers en silence : à chaque
+ * `navigator.clipboard.readText()`, il pose une bulle « Coller » sous la
+ * souris. La cliquer ne colle rien à l'écran (le texte part seulement dans le
+ * presse-papiers de la fenêtre) ; cliquer ailleurs ferme la bulle et mange le
+ * clic — celui qui visait le bouton du site. Un collage se fait par le champ
+ * « Coller un texte », qui frappe dans le site ET remplit le presse-papiers de
+ * la fenêtre.
  *
  * Les écouteurs sont posés une seule fois pour la vie de la page ; ils ne font
  * rien tant qu'aucune session n'est ouverte.
@@ -8187,28 +8205,59 @@ function bindRemoteClipboard() {
     deposerPressePapiersDistant(texte);
   });
 
-  const ecran = $('rb-screen');
-  if (ecran && window.isSecureContext && navigator.clipboard?.readText) {
-    ecran.addEventListener('mouseenter', synchroniserPressePapiers);
-    ecran.addEventListener('focusin', synchroniserPressePapiers);
-  }
+  // 1.0.13 : Ctrl+V (ou Maj+Inser) DANS la fenêtre colle le presse-papiers du
+  // poste dans le champ du site. Rapport du compte observé du 09/12/2026, après la
+  // 1.0.11 : « impossible de coller le mot de passe, à la main ça
+  // fonctionne » — la 1.0.11 avait retiré la lecture du presse-papiers à
+  // l'entrée de la souris (sa bulle « Coller » avalait un clic), et avec elle
+  // le seul chemin qui faisait marcher Ctrl+V. La lecture se fait désormais
+  // sur le GESTE de coller, jamais d'elle-même ; le texte est FRAPPÉ dans le
+  // champ actif du site (comme « Coller un texte ») au lieu d'attendre dans
+  // le presse-papiers de la fenêtre. Le geste est intercepté par l'écouteur
+  // du clavier de la fenêtre (`relayerPave`), qui voit passer chaque frappe
+  // avant la fenêtre visible.
+}
+
+/** Ctrl+V, Cmd+V ou Maj+Inser. */
+function estGesteColler(event) {
+  const touche = String(event?.key || '').toLowerCase();
+  return ((event?.ctrlKey || event?.metaKey) && !event?.altKey && touche === 'v')
+    || (event?.shiftKey && touche === 'insert');
 }
 
 /**
- * HTTPS seulement : le presse-papiers du poste, déposé dans la fenêtre s'il a
- * changé depuis le dernier dépôt. Le navigateur demande l'autorisation une
- * fois ; un refus laisse le champ « Coller un texte », qui marche partout.
+ * Le geste de coller, dans la fenêtre distante : le presse-papiers du poste
+ * est lu (le navigateur peut demander l'autorisation, ou proposer « Coller »
+ * — c'est le geste de la personne qui l'a demandé), puis frappé dans le champ
+ * actif du site. Sans accès au presse-papiers (crabe servi en HTTP), le champ
+ * « Coller un texte » prend la main.
  */
-async function synchroniserPressePapiers() {
-  if (!rb().rfb) return;
+async function collerDansLaFenetre() {
+  const note = $('rb-paste-note');
+  if (!(window.isSecureContext && navigator.clipboard?.readText)) {
+    if (note) note.textContent = 'Ce navigateur ne laisse pas crabe lire votre presse-papiers ici : collez dans ce champ (Ctrl+V), puis « Envoyer ».';
+    $('rb-paste-input')?.focus?.();
+    return;
+  }
   let texte = '';
   try {
     texte = await navigator.clipboard.readText();
   } catch {
+    if (note) note.textContent = 'Le navigateur a refusé la lecture du presse-papiers : collez dans ce champ (Ctrl+V), puis « Envoyer ».';
+    $('rb-paste-input')?.focus?.();
     return;
   }
-  if (!texte || texte === synchroniserPressePapiers.dernier) return;
-  if (await deposerPressePapiersDistant(texte)) synchroniserPressePapiers.dernier = texte;
+  if (!texte) {
+    if (note) note.textContent = 'Le presse-papiers est vide : copiez d\'abord le texte, puis Ctrl+V dans la fenêtre.';
+    return;
+  }
+  const frappe = await typeIntoRemote(texte);
+  texte = '';
+  if (note) {
+    note.textContent = frappe.ok
+      ? 'Texte collé dans le champ du site.'
+      : frappe.error;
+  }
 }
 
 /** Entrée valide la saisie : personne ne cherche le bouton après avoir collé. */

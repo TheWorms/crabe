@@ -182,6 +182,9 @@ router.post(
       // forcée : la vérification Turnstile de PrestaShop Addons refuse la
       // surcharge (mesuré le 05/10/2026, voir connectors/browser-identity.js).
       langueNative: !!remoteLogin.langueNative,
+      // 1.0.13 — l'identité du navigateur lui-même, sans agent ni langue
+      // imposés (Taklope : la vérification Cloudflare refuse la surcharge).
+      identiteNaturelle: !!remoteLogin.identiteNaturelle,
       // Lot 49 — les marqueurs MESURÉS du service, lus sur le DOM déjà
       // affiché : l'adresse de contrôle a tenu ET l'un d'eux est dans la
       // page, sans aucune requête supplémentaire (Darty : 403 DataDome à la

@@ -323,6 +323,49 @@ async function journaliserPage(page, log, pourquoi) {
   log(`${ID} :   libellés vus — ${vue.boutons.join(' | ') || 'aucun'}`);
 }
 
+/** Une fenêtre modale (Chakra) est-elle ouverte à l'écran ? */
+const SELECTEUR_MODALE_OUVERTE = 'section.chakra-modal__content[aria-modal="true"]';
+/** Le temps laissé à un clic sur la croix : elle est là ou pas, pas d'attente longue. */
+const DELAI_CROIX_MS = 5_000;
+/** Deezer en empile parfois deux (récupération n° 1112, 01/12/2026). */
+const PASSAGES_INCITATION = 3;
+
+/**
+ * Ferme les fenêtres d'incitation (« Deezer Premium », chakra-portal) qui
+ * recouvrent la page du compte — et ne dit « fermée » que si elle l'est.
+ *
+ * Récupération n° 1112 (01/12/2026) : `croix.click()` attendait 45 s une
+ * croix jamais cliquable — `.first()` visait une croix qui n'était pas celle
+ * de la fenêtre à l'écran —, l'échec était avalé, le journal disait
+ * « fermée », et le clic sur « Gérer mon abonnement » restait intercepté par
+ * la fenêtre jusqu'à l'expiration (pièce jointe : la fenêtre au milieu de la
+ * page, sa croix dans le code). Désormais : la croix VISIBLE, un délai court,
+ * Échap en second recours, et le constat de ce qui reste à l'écran.
+ */
+async function fermerLesIncitations(page, log = () => {}) {
+  // Les seules visibles : une page simulée par les essais n'a pas toujours `filter`.
+  const visibles = (loc) => (typeof loc?.filter === 'function' ? loc.filter({ visible: true }) : loc);
+  for (let passage = 1; passage <= PASSAGES_INCITATION; passage++) {
+    const ouverte = visibles(page.locator(SELECTEUR_MODALE_OUVERTE));
+    if (!(await ouverte.count().catch(() => 0))) return true;
+    // La DERNIÈRE fenêtre ouverte est celle du dessus : la croix d'une
+    // fenêtre recouverte par une autre n'est pas cliquable.
+    const dessus = typeof ouverte.last === 'function' ? ouverte.last() : ouverte.first();
+    const croix = visibles(dessus.locator(SELECTEUR_CROIX_INCITATION)).first();
+    let cliquee = false;
+    if (await croix.count().catch(() => 0)) {
+      cliquee = await croix.click({ timeout: DELAI_CROIX_MS }).then(() => true, () => false);
+    }
+    if (!cliquee) await page.keyboard?.press?.('Escape')?.catch?.(() => {});
+    await page.waitForTimeout(1_000).catch(() => {});
+    const reste = await visibles(page.locator(SELECTEUR_MODALE_OUVERTE)).count().catch(() => 0);
+    log(`${ID} : fenêtre d'incitation à l'abonnement — ${cliquee ? 'croix cliquée' : 'Échap'}, `
+      + `${reste ? 'une fenêtre reste à l\'écran' : 'fermée'} (passage ${passage}).`);
+    if (!reste) return true;
+  }
+  return false;
+}
+
 /**
  * Rejoint l'historique des paiements par le chemin MESURÉ : page du compte →
  * fermer l'incitation qui intercepte les clics → bouton « Gérer mon
@@ -343,12 +386,7 @@ async function ouvrirHistoriqueDesPaiements(page, context, log = () => {}) {
   }
 
   // La fenêtre d'incitation recouvre la page et intercepte les clics.
-  const croix = page.locator(SELECTEUR_CROIX_INCITATION).first();
-  if (await croix.count().catch(() => 0)) {
-    await croix.click().catch(() => {});
-    await page.waitForTimeout(1_000).catch(() => {});
-    log(`${ID} : fenêtre d'incitation à l'abonnement fermée`);
-  }
+  await fermerLesIncitations(page, log);
 
   const bouton = page.locator(SELECTEUR_BOUTON_ABONNEMENT).first();
   if (!(await bouton.count().catch(() => 0))) {
@@ -695,6 +733,7 @@ module.exports = {
   LIRE_RECU,
   SEUIL_PDF_OCTETS,
   ouvrirHistoriqueDesPaiements,
+  fermerLesIncitations,
   estPageAuthentification,
   adresseSansJeton,
   dateSlashEnIso,

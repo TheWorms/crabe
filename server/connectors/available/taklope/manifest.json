@@ -1,0 +1,85 @@
+{
+  "id": "taklope",
+  "name": "Taklope",
+  "category": "shopping",
+  "color": "#e30613",
+  "letters": "TK",
+  "site": "www.taklope.com",
+  "implementation": "prestashop",
+  "initialStatus": "pending",
+  "description": "Récupère automatiquement les factures de vos achats Taklope.",
+  "caveat": "Vous vous connectez vous-même, dans une fenêtre ; crabe lit vos commandes et prend leurs factures, sans rien cliquer.",
+  "technicalNote": "1.0.14 (09/12/2026) : exercé sur un compte réel — sa première récupération réussie (n° 1159, par la fenêtre « Se connecter » de la 1.0.13) a rangé une facture ; classé fonctionnel sur décision du compte observé. 1.0.12 (09/12/2026) — CONNECTEUR NEUF, « en cours » : écrit sur le relevé « Proposer un service » fait sur le compte du compte observé le 09/12/2026 (crabe 1.0.10, relevé complet : connexion, liste, un document). Boutique PrestaShop : aucun code propre à cette boutique, le connecteur est l'implémentation partagée server/connectors/available/prestashop/, par le profil de navigateur (comme Fantazia et Propolia depuis la 1.0.12). MESURÉ sur le relevé : la page d'accueil et la page de connexion appellent la vérification Cloudflare (challenges.cloudflare.com), un bandeau de cookies (« stacceptall ») et une vérification d'âge (« Oui, je suis majeur(e) ») s'affichent avant le formulaire — d'où la connexion à la main, dans la fenêtre « Se connecter ». Connexion : /authentification, renvoi vers /mon-compte. « Commandes » (/historique-des-commandes) renvoie (302) vers /module/rockethistoryorder/view : la liste est une grille en <div> (c-flextable), une ligne par commande, avec la référence, la date, le total, l'état, un lien « Télécharger » vers /modules/eggsodoo/pdf-invoice.php?id_order=… (le schéma « module » du moteur, celui d'Apiculture.net) et un lien « Voir » vers /details-des-commandes?id_order=…. Le document ouvert est un PDF d'une page (15 Ko). Hors session, mesuré le 09/12/2026 par une simple requête : /module/rockethistoryorder/view répond 302 vers /authentification, une adresse inventée 404 — d'où « verifyUrlTient ». NON MESURÉ : la pagination d'un long historique (le relevé ne portait qu'une commande), la forme exacte de la date à l'écran (masquée dans le relevé).\n\n1.0.13 (09/12/2026) — IDENTITÉ NATURELLE ET PREUVE DANS LA FENÊTRE : le soir de la 1.0.12, la vérification Cloudflare de la page de connexion échouait dans la fenêtre « Se connecter » (« Résolution de problèmes », code 600010), alors qu'elle passait dans la fenêtre du relevé — qui garde l'identité du navigateur lui-même (1.0.5). La fenêtre et le profil rouvert à chaque récupération la gardent désormais aussi (« identiteNaturelle ») ; la preuve se lit dans la fenêtre (lien de déconnexion, mylogout).",
+  "urls": {
+    "login": "https://www.taklope.com/authentification",
+    "orders": "https://www.taklope.com/module/rockethistoryorder/view"
+  },
+  "fields": [
+    {
+      "key": "email",
+      "identification": "email",
+      "type": "email",
+      "required": true,
+      "help": "L'adresse de votre compte Taklope : elle nomme le dossier de vos documents et remplit la fenêtre « Se connecter »."
+    },
+    {
+      "key": "motDePasse",
+      "label": "Mot de passe",
+      "type": "password",
+      "required": false,
+      "help": "Facultatif : votre mot de passe est chiffré ici et jamais réaffiché. Il ne sert qu'à remplir la fenêtre « Se connecter à Taklope »."
+    },
+    {
+      "key": "session",
+      "label": "Connexion à Taklope",
+      "type": "session",
+      "required": false,
+      "accept": "application/json,.json",
+      "help": "Le bouton « Se connecter à Taklope » ouvre une fenêtre de navigateur dans crabe : acceptez ou refusez les cookies, confirmez votre âge, puis connectez-vous avec votre e-mail et votre mot de passe Taklope. La connexion est conservée dans un profil de navigateur sur le serveur et n'est jamais réaffichée."
+    },
+    {
+      "key": "historique",
+      "label": "Historique à récupérer",
+      "type": "history",
+      "default": "depuis",
+      "help": "La boutique garde toutes vos commandes. crabe reprend tout une première fois, puis ne suit plus que l'année en cours."
+    }
+  ],
+  "remoteLogin": {
+    "url": "https://www.taklope.com/authentification?back=history",
+    "marker": "",
+    "verifyUrl": "https://www.taklope.com/module/rockethistoryorder/view",
+    "verifyUrlTient": true,
+    "persistent": true,
+    "hint": "Répondez au bandeau de cookies et confirmez votre âge, puis connectez-vous avec votre e-mail et votre mot de passe Taklope. Quand la page de vos commandes s'affiche, enregistrez la connexion.",
+    "preuveSurFenetre": true,
+    "marqueursFenetre": [
+      {
+        "selecteur": "a[href*=\"mylogout\"]"
+      }
+    ],
+    "identiteNaturelle": true
+  },
+  "permissions": [
+    {
+      "key": "factures",
+      "scope": "read-write",
+      "description": "Télécharge les factures PDF de vos commandes Taklope et les dépose sur vos destinations de stockage, dans un dossier par année. Ces factures contiennent le détail de vos achats, leur montant et votre adresse de livraison."
+    },
+    {
+      "key": "identifiants",
+      "scope": "read",
+      "description": "Votre connexion Taklope, conservée dans un profil de navigateur protégé sur le serveur, et le mot de passe de la fiche, chiffré, qui ne sert qu'à remplir la fenêtre « Se connecter ». Ils ne sont jamais réaffichés ni journalisés."
+    },
+    {
+      "key": "operations-bancaires",
+      "scope": "read",
+      "description": "Les montants de vos commandes Taklope telle que la boutique l'affiche : numéro, date et montant. Elle sert à nommer et à dater vos factures, et à savoir lesquelles ont déjà été récupérées."
+    },
+    {
+      "key": "informations-compte",
+      "scope": "read",
+      "description": "Votre adresse électronique Taklope, qui nomme le dossier de vos documents. Aucune autre information de profil n'est lue : ni nom, ni adresse postale, ni moyen de paiement."
+    }
+  ]
+}

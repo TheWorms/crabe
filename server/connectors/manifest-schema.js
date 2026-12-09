@@ -781,6 +781,20 @@ function validateRemoteLogin(manifest, push) {
   }
 
   /**
+   * `identiteNaturelle` (1.0.13) — la fenêtre « Se connecter » de ce service,
+   * et le profil rouvert à chaque récupération, gardent l'identité du
+   * navigateur lui-même : ni agent utilisateur imposé, ni langue forcée — ce
+   * que la fenêtre du relevé fait depuis la 1.0.5. Mesuré sur Taklope le
+   * 09/12/2026 : la vérification Cloudflare passe dans la fenêtre du relevé,
+   * elle échoue (« Résolution de problèmes », code 600010) dans la fenêtre
+   * « Se connecter » qui imposait son agent.
+   */
+  if (remote.identiteNaturelle !== undefined && typeof remote.identiteNaturelle !== 'boolean') {
+    push('remoteLogin.identiteNaturelle doit être un booléen (true : la fenêtre garde l\'identité '
+      + 'du navigateur, sans agent ni langue imposés)');
+  }
+
+  /**
    * `stockageDeSession` (lot 105) — les origines dont la session vit dans le
    * `sessionStorage` du navigateur, que la photo de fin de parcours
    * (`storageState`) ne porte pas : la fenêtre le lit pour elles seules, à la
@@ -1279,6 +1293,9 @@ function normalizeRemoteLogin(remote) {
     // blanche, même piège que `persistent` : sans cette ligne, la clé
     // disparaîtrait du manifeste chargé, et le bouton du site resterait grisé.
     langueNative: !!remote.langueNative,
+    // 1.0.13 — l'identité naturelle (Taklope : Cloudflare). Même liste
+    // blanche, même piège : sans cette ligne, la clé disparaîtrait.
+    identiteNaturelle: !!remote.identiteNaturelle,
     // Lot 49 — les marqueurs MESURÉS du service, lus sur le DOM déjà affiché
     // (l'adresse a tenu ET un marqueur est dans la page, aucune requête
     // supplémentaire — Darty : 403 DataDome au contrôle pendant que la page
@@ -1416,7 +1433,7 @@ function publicView(manifest) {
     // la fenêtre, côté serveur.
     remoteLogin: rest.remoteLogin
       ? (({ keepDomains, attendreUrls, renvoiAnonyme, domaineEspaceClient, rejeuUnique,
-            langueNative, ...visible }) => visible)(rest.remoteLogin)
+            langueNative, identiteNaturelle, ...visible }) => visible)(rest.remoteLogin)
       : rest.remoteLogin,
     // Un connecteur qui déclare un champ alimenté par la découverte fait
     // apparaître une étape supplémentaire dans le formulaire : le front doit

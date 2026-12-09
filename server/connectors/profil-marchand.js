@@ -283,7 +283,7 @@ async function lancerXvfb() {
  *   Pour un connecteur qui pose sa propre garde réseau avant la première
  *   requête et juge lui-même son arrivée (TotalEnergies).
  */
-async function surLeProfil({ id, nom, ctx, urlDepart, estAuthentification, naviguer = true }, fn) {
+async function surLeProfil({ id, nom, ctx, urlDepart, estAuthentification, naviguer = true, identiteNaturelle = false }, fn) {
   const log = ctx?.log || (() => {});
   const userId = ctx?.userId;
   if (userId === undefined || userId === null) {
@@ -318,7 +318,7 @@ async function surLeProfil({ id, nom, ctx, urlDepart, estAuthentification, navig
   }
   return inflight.profil.run(
     cleProfil,
-    () => surLeProfilVerrouille({ id, nom, log, userId, urlDepart, estAuthentification, naviguer }, fn),
+    () => surLeProfilVerrouille({ id, nom, log, userId, urlDepart, estAuthentification, naviguer, identiteNaturelle }, fn),
     `Une récupération ${nom} est déjà en cours sur ce serveur : elle utilise la même `
       + 'connexion enregistrée. Attendez qu\'elle se termine — quelques minutes — puis réessayez.',
     inflight.PORTEUR_RECUPERATION,
@@ -328,8 +328,44 @@ async function surLeProfil({ id, nom, ctx, urlDepart, estAuthentification, navig
   );
 }
 
+/**
+ * Les options de lancement du Chromium visible sur un profil (1.0.13 : tirées
+ * de `surLeProfilVerrouille` pour être éprouvées sans navigateur).
+ *
+ * @param {{display: number, identiteNaturelle?: boolean}} options
+ */
+function optionsDuProfil({ display, identiteNaturelle = false }) {
+  return {
+    // L'identité d'abord ; les options explicites ont le dernier mot.
+    // 1.0.13 : l'identité NATURELLE quand le manifeste la déclare
+    // (`remoteLogin.identiteNaturelle`) — celle de la fenêtre où la
+    // connexion a été ouverte : un jeton Cloudflare se délivre à un agent
+    // utilisateur, il ne vaut pas pour un autre (Taklope, 09/12/2026).
+    ...(identiteNaturelle
+      ? identity.optionsNaturelles({ viewport: VIEWPORT, acceptDownloads: true })
+      : identity.optionsContexte({ viewport: VIEWPORT, acceptDownloads: true })),
+    headless: false,
+    env: {
+      ...process.env,
+      DISPLAY: `:${display}`,
+      HOME: maisonNavigateur(),
+      ...(identiteNaturelle ? identity.ENV_LANGUE_NATIVE : {}),
+    },
+    args: [
+      `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
+      '--disable-dev-shm-usage',
+      '--disable-crashpad',
+      '--disable-crash-reporter',
+      '--no-sandbox',
+      // C'est CE drapeau, avec le profil persistant et le mode visible,
+      // qui fait la différence face aux gardes anti-robot (lot 30).
+      '--disable-blink-features=AutomationControlled',
+    ],
+  };
+}
+
 /** Le corps de `surLeProfil`, une fois le verrou de profil pris. */
-async function surLeProfilVerrouille({ id, nom, log, userId, urlDepart, estAuthentification, naviguer = true }, fn) {
+async function surLeProfilVerrouille({ id, nom, log, userId, urlDepart, estAuthentification, naviguer = true, identiteNaturelle = false }, fn) {
   const profil = profilPersistant.preparer(userId, id);
 
   const { chromium } = requirePlaywright(nom);
@@ -337,22 +373,7 @@ async function surLeProfilVerrouille({ id, nom, log, userId, urlDepart, estAuthe
   let context = null;
   try {
     try {
-      context = await chromium.launchPersistentContext(profil, {
-        // L'identité d'abord ; les options explicites ont le dernier mot.
-        ...identity.optionsContexte({ viewport: VIEWPORT, acceptDownloads: true }),
-        headless: false,
-        env: { ...process.env, DISPLAY: `:${display}`, HOME: maisonNavigateur() },
-        args: [
-          `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
-          '--disable-dev-shm-usage',
-          '--disable-crashpad',
-          '--disable-crash-reporter',
-          '--no-sandbox',
-          // C'est CE drapeau, avec le profil persistant et le mode visible,
-          // qui fait la différence face aux gardes anti-robot (lot 30).
-          '--disable-blink-features=AutomationControlled',
-        ],
-      });
+      context = await chromium.launchPersistentContext(profil, optionsDuProfil({ display, identiteNaturelle }));
     } catch (err) {
       if (/Singleton|ProcessSingleton|already running/i.test(String(err?.message))) {
         throw new Error(
@@ -621,6 +642,7 @@ function messageParcoursNonEcrit(nomService, reperes) {
 
 module.exports = {
   VIEWPORT,
+  optionsDuProfil,
   NAV_TIMEOUT_MS,
   DELAI_RENDU_MS,
   DISPLAY_MIN,

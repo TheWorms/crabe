@@ -6,6 +6,53 @@ Pour mettre à jour votre crabe : [docs/MISE-A-JOUR.md](docs/MISE-A-JOUR.md) (En
 
 ---
 
+## 1.0.14 — Taklope est fonctionnel (09/12/2026)
+
+### Connecteurs
+- **Taklope passe « fonctionnel »** : sa première récupération réelle, par la fenêtre « Se connecter », a rangé la facture de la commande.
+
+### Pour les mainteneurs
+- `scripts/lot97-page-connecteurs.js` : Taklope passe des « en cours » aux « fonctionnels » ; le classement est daté du 9 décembre 2026. Pas de migration.
+
+---
+
+## 1.0.13 — Fantazia, Propolia et Taklope se connectent vraiment ; Ctrl+V colle de nouveau dans la fenêtre (09/12/2026)
+
+### Corrections
+- **Fantazia et Propolia** : connecté dans la fenêtre « Se connecter », « Enregistrer » répondait que le site refusait de montrer la page de contrôle. crabe vérifiait la connexion en la rejouant dans le navigateur automatique que ces boutiques refusent. La vérification se lit désormais dans la fenêtre elle-même, sur la page de vos commandes.
+- **Taklope** : la vérification Cloudflare de la page de connexion échouait dans la fenêtre (« Résolution de problèmes »). La fenêtre, et la lecture de vos commandes ensuite, gardent désormais l'identité du navigateur tel qu'il est, comme la fenêtre de « Proposer un service » où Taklope passait.
+- **Fenêtre « Se connecter » : Ctrl+V colle de nouveau.** La 1.0.11 avait retiré la lecture automatique du presse-papiers (sa bulle « Coller » avalait un clic), et avec elle le seul chemin qui faisait marcher Ctrl+V dans la fenêtre. Ctrl+V (ou Maj+Inser) lit maintenant votre presse-papiers au moment où vous collez — le navigateur peut demander l'autorisation, ou proposer « Coller » — et écrit le texte dans le champ du site.
+
+### Pour les mainteneurs
+- `remoteLogin.identiteNaturelle` (manifeste) : la fenêtre (`routes/remote-login.js`) et le profil rouvert (`profil-marchand.optionsDuProfil`, transmis par le moteur PrestaShop) gardent l'identité du navigateur, sans agent ni langue imposés. Fantazia, Propolia et Taklope déclarent `preuveSurFenetre` (marqueurs `body#history`, lien `mylogout`). `web/app.js` : `relayerPave` intercepte Ctrl+V / Maj+Inser vers `collerDansLaFenetre`. Pas de migration.
+
+---
+
+## 1.0.12 — Fantazia et Propolia par la fenêtre « Se connecter », et Taklope (09/12/2026)
+
+### Connecteurs
+- **Fantazia et Propolia** : leur hébergeur refuse désormais le navigateur automatique que crabe utilisait pour remplir leur formulaire de connexion (« 403 Forbidden »), et l'essai de connexion disait « formulaire introuvable ». Elles passent par la fenêtre « Se connecter », comme les boutiques protégées : vous vous connectez une fois vous-même — crabe remplit la fenêtre avec l'adresse et le mot de passe de la fiche —, la connexion est gardée sur le serveur, puis crabe lit vos commandes et prend leurs factures sans rien cliquer. Les factures déjà rangées ne sont pas reprises. **À faire une fois** : ouvrez la fiche du service et cliquez « Se connecter ».
+- **Taklope** entre au catalogue, « en cours » : les factures de vos commandes, par la fenêtre « Se connecter ». Il a été écrit sur le relevé « Proposer un service » ; sa première récupération réelle reste à faire.
+
+### Corrections
+- **Deezer** : une fenêtre « Deezer Premium » restée ouverte par-dessus la page du compte bloquait le bouton « Gérer mon abonnement », et la récupération finissait sur « le site n'a pas présenté l'écran attendu » après plus de deux minutes. crabe ferme désormais vraiment ces fenêtres, même empilées, et ne dit « fermée » que si elle l'est.
+- Boutiques PrestaShop : une date ou une référence de commande collée à son libellé de colonne (« Date03/12/2026 ») se lit désormais.
+
+### Pour les mainteneurs
+- `server/connectors/available/prestashop/connector.js` : une boutique dont le manifeste déclare `remoteLogin.persistent` se lit par `profil-marchand.surLeProfil` sur sa page des commandes (`parLeProfil`), sans saisir de mot de passe ; `estPageAuthentification` est exportée (profil, visite d'entretien). `MOTIF_DATE` est borné par « pas un chiffre », `MOTIF_REFERENCE` lit une référence collée à un libellé en minuscules. `server/connectors/available/deezer/connector.js` : `fermerLesIncitations` vise la croix visible de la fenêtre du dessus (5 s), puis Échap, et constate ce qui reste. Pas de migration.
+
+---
+
+## 1.0.11 — Fenêtre de connexion : plus de bulle « Coller » vide, plus de clic à refaire (09/12/2026)
+
+### Corrections
+- **Fenêtre « Se connecter »** : quand crabe est servi en HTTPS, la page lisait d'elle-même le presse-papiers de votre poste dès que la souris entrait dans la fenêtre. Firefox répond à cette lecture par une bulle « Coller » sous la souris : la cliquer ne collait rien à l'écran, et cliquer ailleurs la refermait en avalant le clic — d'où un bouton du site à cliquer deux fois. Cette lecture automatique est retirée. Pour coller un texte, le champ « Coller un texte » sous la fenêtre reste la voie sûre : il l'écrit dans le site, et le dépose aussi dans le presse-papiers de la fenêtre (clic droit › Coller, Ctrl+V).
+
+### Pour les mainteneurs
+- `web/app.js` : `bindRemoteClipboard` ne pose plus d'écouteur `mouseenter` / `focusin`, `synchroniserPressePapiers` disparaît — plus aucun `navigator.clipboard.readText()` dans la page. Pas de migration.
+
+---
+
 ## 1.0.10 — Une coupure de réseau ne fait plus abandonner vos sessions (09/12/2026)
 
 ### Corrections

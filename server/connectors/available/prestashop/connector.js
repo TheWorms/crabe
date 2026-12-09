@@ -91,6 +91,7 @@ const history = require('../../history');
 const preuve = require('../../preuve-connexion');
 const echecs = require('../../messages-echec');
 const diagnostics = require('../../../diagnostics');
+const profilMarchand = require('../../profil-marchand');
 
 const VIEWPORT = { width: 1500, height: 950 };
 const NAV_TIMEOUT_MS = 45_000;
@@ -245,8 +246,15 @@ function numeroDepuisLien(href) {
 // Numéro, date, montant — lus autour du lien
 // ---------------------------------------------------------------------------
 
-/** Une date au format français : 11/07/2026. */
-const MOTIF_DATE = /\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/;
+/**
+ * Une date au format français : 11/07/2026.
+ *
+ * 1.0.12 : bornée par « pas un chiffre » plutôt que par `\b` — une grille qui
+ * colle son libellé de colonne à la valeur (« Date03/12/2026 », la forme
+ * mobile de la liste de Taklope relevée le 09/12/2026) n'offre aucune
+ * frontière de mot entre la lettre et le chiffre.
+ */
+const MOTIF_DATE = /(?<!\d)(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?!\d)/;
 
 /**
  * Un montant suivi de son euro : « 25,50 € », « 1 249,00 EUR ».
@@ -269,10 +277,15 @@ const MOTIF_MONTANT = /(\d{1,3}(?:[   ]\d{3})*|\d+)([.,]\d{2})\s*(?:€|EUR\b
  * courriels de la boutique.
  *
  * Au moins une lettre est exigée pour ne pas confondre une référence avec une
- * date, un montant ou le numéro long de Kubii — que la seconde alternative
+ * date, un montant ou le numéro long de Kubii — que la dernière alternative
  * couvre séparément (« 520390768 »).
+ *
+ * 1.0.12 : la deuxième alternative lit aussi une référence collée à son
+ * libellé de colonne en minuscules (« RéférenceQWERTYUI1 », la forme mobile de
+ * la liste de Taklope relevée le 09/12/2026) ; la première, inchangée, est
+ * préférée partout ailleurs.
  */
-const MOTIF_REFERENCE = /\b((?=[A-Z0-9]{9}\b)[A-Z0-9]*[A-Z][A-Z0-9]*)\b|\b(\d{8,12})\b/;
+const MOTIF_REFERENCE = /(?<![A-Za-z0-9])((?=[A-Z0-9]{9}\b)[A-Z0-9]*[A-Z][A-Z0-9]*)\b|(?<=[a-zé])((?=[A-Z0-9]{9}\b)[A-Z0-9]*[A-Z][A-Z0-9]*)\b|\b(\d{8,12})\b/;
 
 /**
  * Ce qu'on arrive à lire autour d'un lien de facture.
@@ -295,7 +308,7 @@ function infosDepuisTexte(texte) {
     amount: montant
       ? `${montant[1].replace(/[   ]/g, '')}${montant[2]} EUR`
       : null,
-    reference: reference ? reference[1] || reference[2] : null,
+    reference: reference ? reference[1] || reference[2] || reference[3] : null,
   };
 }
 
@@ -788,6 +801,10 @@ async function surLaBoutique(config, ctx, fn) {
   const log = ctx.log || (() => {});
   const adresses = adressesBoutique(ctx.manifest, config);
 
+  // 1.0.12 : la boutique se lit par le profil de navigateur gardé quand sa
+  // fiche le déclare (voir `parLeProfil`).
+  if (ctx.manifest?.remoteLogin?.persistent) return parLeProfil(ctx, adresses, fn);
+
   if (!config?.[CHAMP_EMAIL] || !config?.[CHAMP_MOT_DE_PASSE]) {
     throw erreurUtilisateur(
       `Renseignez votre adresse électronique et votre mot de passe ${adresses.nom} sur la `
@@ -862,6 +879,69 @@ async function surLaBoutique(config, ctx, fn) {
   } finally {
     await browser.close().catch(() => {});
   }
+}
+
+/**
+ * La boutique ouverte par le PROFIL DE NAVIGATEUR gardé (1.0.12).
+ *
+ * Mesuré le 09/12/2026 sur la production : Fantazia et Propolia répondent
+ * « 403 Forbidden — Request forbidden by administrative rules » au navigateur
+ * sans écran (Chromium headless) qui se connectait par le formulaire, au
+ * moins depuis le 02/12 (diagnostics des deux boutiques) — alors que leurs
+ * pages s'ouvrent normalement. Le formulaire n'est donc plus jamais atteint.
+ *
+ * Une boutique dont la fiche déclare `remoteLogin.persistent` suit le chemin
+ * des boutiques protégées (Electro Dépôt, Darty…) : on se connecte une fois à
+ * la main par la fenêtre « Se connecter », dans le Chromium complet ; la
+ * connexion vit dans un profil de navigateur sur le serveur ; chaque
+ * récupération rouvre ce profil (`profil-marchand.surLeProfil` : même verrou,
+ * même Chromium visible sous Xvfb) sur la page des commandes. Le relevé des
+ * factures, le tri des liens et les téléchargements restent ceux de ce moteur,
+ * inchangés — et les identifiants de déduplication aussi : les factures déjà
+ * rangées ne sont pas reprises.
+ *
+ * Aucun mot de passe n'est saisi ici : la page des commandes est servie au
+ * compte, ou elle renvoie à l'authentification et la connexion est à rouvrir.
+ */
+async function parLeProfil(ctx, adresses, fn) {
+  const log = ctx.log || (() => {});
+  return profilMarchand.surLeProfil(
+    {
+      id: ctx.manifest.id,
+      nom: adresses.nom,
+      ctx,
+      urlDepart: adresses.orders,
+      estAuthentification: estPageAuthentification,
+      // 1.0.13 : la même identité que la fenêtre où la connexion s'est ouverte.
+      identiteNaturelle: !!ctx.manifest.remoteLogin?.identiteNaturelle,
+    },
+    async (page, context) => {
+      // `atteindreLaPage` a déjà écarté le renvoi vers l'authentification par
+      // l'ADRESSE. Reste la boutique qui servirait le formulaire sans changer
+      // d'adresse : un champ de mot de passe sur la page des commandes.
+      const champMotDePasse = await page.locator('input[type="password"]').count().catch(() => 0);
+      if (champMotDePasse > 0) {
+        await noterDiagnostic(page, ctx, 'page des commandes sans compte connecté (profil)', {
+          'page visée': adresses.orders,
+        });
+        throw profilMarchand.erreurRenvoiVersAuthentification(
+          adresses.nom,
+          `la page des commandes montre un formulaire de connexion (${page.url()})`
+        );
+      }
+      log(`${adresses.nom} : page des commandes atteinte par le profil de navigateur (${page.url()}).`);
+      return fn(page, context, adresses);
+    }
+  );
+}
+
+/**
+ * La page de connexion d'une boutique PrestaShop, pour le profil et la visite
+ * d'entretien des sessions (1.0.12) : `/authentification`, `/connexion`,
+ * `/fr/connexion`, `controller=authentication`…
+ */
+function estPageAuthentification(url) {
+  return estRenvoyeALAuthentification(url) || profilMarchand.estPageAuthentification(url);
 }
 
 /**
@@ -1354,6 +1434,8 @@ module.exports = {
   dansLaFenetre,
   sansDomaine,
   estRenvoyeALAuthentification,
+  estPageAuthentification,
+  parLeProfil,
   seConnecter,
   relever,
   SELECTEUR_SOUMISSION,
