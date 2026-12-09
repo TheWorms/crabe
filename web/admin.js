@@ -2430,8 +2430,8 @@ function renderEntretien(data) {
   }
   $('entretien-liste').innerHTML = `
     <div class="inline-note" style="max-width:680px;">
-      Une heure par service, tirée entre 9 h et 21 h. Une session vue expirée n'est plus visitée
-      avant une nouvelle connexion ; après deux vérifications de sécurité de suite, un service
+      Une heure par service, tirée entre 9 h et 21 h. Une session vue expirée deux visites
+      de suite n'est plus visitée avant une nouvelle connexion ; après deux vérifications de sécurité de suite, un service
       n'est plus visité pendant une semaine. Aucune notification : l'avertissement vient de la
       récupération, comme avant. Un site qui tue sa session en quelques heures n'est pas sauvé
       par une visite par jour.

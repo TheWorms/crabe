@@ -6,6 +6,17 @@ Pour mettre à jour votre crabe : [docs/MISE-A-JOUR.md](docs/MISE-A-JOUR.md) (En
 
 ---
 
+## 1.0.10 — Une coupure de réseau ne fait plus abandonner vos sessions (09/12/2026)
+
+### Corrections
+- **Visite d'entretien des sessions** : quand votre serveur perdait le réseau à l'heure d'une visite, crabe prenait la page d'erreur du navigateur pour un refus du site, jugeait la session expirée… et ne visitait plus jamais ce service, dont la session finissait alors par expirer pour de bon. Une page qui n'est pas celle du site ne conclut plus rien : la visite repasse le lendemain.
+- **Un seul refus ne suffit plus** : un service n'est abandonné par la visite qu'après deux refus de suite, à un jour d'écart, sans connexion entre-temps. Les services abandonnés à tort par les versions précédentes sont revisités d'eux-mêmes dès cette mise à jour.
+
+### Pour les mainteneurs
+- `server/entretien-sessions.js` : `visiterProfil` rend `non-concluante` / `hors-ligne` quand l'adresse atteinte n'est pas en `http(s)` (`chrome-error://chromewebdata/`, `about:blank`) ; `pasMaintenant` n'arrête les visites qu'après deux lignes `refusee` de suite sans connexion depuis la première. Pas de migration.
+
+---
+
 ## 1.0.9 — Leroy Merlin est fonctionnel (28/11/2026)
 
 ### Connecteurs

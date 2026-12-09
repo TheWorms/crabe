@@ -38,11 +38,24 @@
  *     la session), ni Alma (son état vit aussi dans le stockage de session de
  *     l'onglet), ni un connecteur sans page de compte déclarée, ni
  *     TotalEnergies (il pose sa propre garde réseau avant toute requête) ;
- *   - elle ne revient pas sur une session vue morte avant une nouvelle
- *     connexion, ni sur un service dont la dernière récupération a dit
- *     « session expirée » ; après deux murs anti-robot de suite, elle se tait
- *     une semaine : une visite automatique de plus chaque jour ne doit pas
- *     faire juger le compte.
+ *   - elle ne revient pas sur une session vue morte DEUX visites de suite
+ *     avant une nouvelle connexion (1.0.10, ci-dessous), ni sur un service
+ *     dont la dernière récupération a dit « session expirée » ; après deux
+ *     murs anti-robot de suite, elle se tait une semaine : une visite
+ *     automatique de plus chaque jour ne doit pas faire juger le compte.
+ *
+ * 1.0.10 — mesuré sur la production le 08/12/2026 : le 14/11 (14 h 28) et le
+ * 06/12 (11 h 50 → 18 h 09), le serveur n'avait plus de réseau. Le profil
+ * rouvert n'atteignait que la page d'erreur du navigateur
+ * (`chrome-error://chromewebdata/`), la visite y lisait « la page de compte a
+ * renvoyé ailleurs » et concluait « session expirée » ; huit services aux
+ * sessions confirmées chaque jour depuis des semaines (AutoDoc, Uber, Leroy
+ * Merlin, LDLC, BlaBlaCar, VistaPrint, Galaxus, Decathlon) n'ont plus jamais
+ * été visités. Désormais : une page qui n'est pas une page du web (erreur du
+ * navigateur, page blanche) ne conclut rien (`hors-ligne`), et UN refus ne
+ * suffit plus à abandonner un service — il en faut deux de suite, à un jour
+ * d'écart au moins, sans connexion entre-temps. Les huit services, qui n'ont
+ * qu'un refus derrière eux, sont revisités d'eux-mêmes.
  *
  * Les visites vivent dans `entretiens_session` (migration 71), HORS de
  * `run_logs` : une visite ne récupère rien, elle ne compte ni comme réussite
@@ -164,8 +177,12 @@ function pasMaintenant(userId, connectorId, maintenant = horloge.maintenant()) {
   const [derniere, avant] = dernieresVisites(userId, connectorId);
   if (derniere && ici(depuisSql(derniere.at)).jour === jour) return 'déjà visité aujourd\'hui';
   if (minutes < heure) return `prévu à ${heureLisible(heure)}`;
-  if (derniere?.verdict === 'refusee' && !causeEchec.connexionApres(userId, connectorId, derniere.at)) {
-    return 'session vue expirée : plus de visite avant une nouvelle connexion';
+  // 1.0.10 : deux refus de suite, sans connexion depuis le premier — un seul
+  // peut venir d'une panne passagère (réseau, site), la visite du lendemain
+  // tranche.
+  if (derniere?.verdict === 'refusee' && avant?.verdict === 'refusee'
+    && !causeEchec.connexionApres(userId, connectorId, avant.at)) {
+    return 'session vue expirée deux visites de suite : plus de visite avant une nouvelle connexion';
   }
   const defaut = causeEchec.defautActuel(userId, connectorId);
   if (defaut && (defaut.cause === 'session-expiree' || defaut.cause === 'connexion-refusee')) {
@@ -268,6 +285,13 @@ async function visiterEtat(c, log) {
   return { ...verdict, prolongee: true, ...releveCookies(trie.cookies) };
 }
 
+/** Le site n'a pas été atteint : rien de sûr (1.0.10). */
+const HORS_LIGNE = {
+  verdict: 'non-concluante',
+  code: 'hors-ligne',
+  raison: 'le site n\'a pas répondu (réseau coupé ou site injoignable) — rien ne peut être conclu sur la session',
+};
+
 /** Un profil persistant, rouvert par le socle de son connecteur. */
 async function visiterProfil(c, log, connecteur) {
   if (!profilPersistant.existe(c.userId, c.connectorId)) {
@@ -287,6 +311,10 @@ async function visiterProfil(c, log, connecteur) {
     }, async (page, contexte) => {
       const cookies = releveCookies(await contexte.cookies().catch(() => []));
       const url = String(page.url() || '');
+      // 1.0.10 : la page d'erreur du navigateur (`chrome-error://…`, réseau
+      // coupé, site injoignable) ou une page blanche ne disent rien de la
+      // session — ni « expirée » (verifyUrlTient), ni « vivante » (sans lui).
+      if (!/^https?:\/\//i.test(url)) return { ...HORS_LIGNE, ...cookies };
       if (rl.verifyUrlTient && rl.renvoiAnonyme !== 'connexion' && !preuve.adresseTenue(url, rl.verifyUrl)) {
         return { verdict: 'refusee', code: 'renvoi', raison: 'la page de compte a renvoyé ailleurs, comme pour un visiteur sans session', ...cookies };
       }
